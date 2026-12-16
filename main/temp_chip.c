@@ -35,7 +35,7 @@ void temp_chip_task(void *pvParameters)
         temperature_sensor_get_celsius(temp_sensor, &tsens_value);
         int16_t tempInt16 = (int16_t)(tsens_value * 100);
         chip_temperature = tempInt16;
-        ESP_LOGI(TAG, "Temperature value %.02f ℃", tsens_value);
+        ESP_LOGI(TAG, "Chip temperature value %.02f ℃", tsens_value);
 
         vTaskDelay(30000 / portTICK_PERIOD_MS); // меряем раз в 30 секунд
     }
