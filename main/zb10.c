@@ -1,4 +1,4 @@
-// 2024-2026 GSB zb10 v10.0.2
+// 2024-2026 GSB zb10 v10.0.3
 //
 
 #include "settings.h"
@@ -139,12 +139,14 @@ void register_buttons_light()
 
 void app_main(void)
 {
+    esp_rom_gpio_pad_select_gpio(MOTION_PIN_NUM);        // GPIO1 - на Motion sensor
+    gpio_set_direction(MOTION_PIN_NUM, GPIO_MODE_INPUT); // Motion pin - input
+    esp_rom_gpio_pad_select_gpio(LIGHT_PIN_NUM);         // GPIO2 - на Light sensor
+    gpio_set_direction(LIGHT_PIN_NUM, GPIO_MODE_INPUT);  // Light pin - input
+
     light_driver_init(LIGHT_DEFAULT_ON);
     register_buttons_motion();
     register_buttons_light();
-
-    esp_rom_gpio_pad_select_gpio(MOTION_PIN_NUM);        // GPIO1 - на Motion sensor
-    gpio_set_direction(MOTION_PIN_NUM, GPIO_MODE_INPUT); // Motion pin - input
 
 #ifdef USE_ZIGBEE
     nvs_flash_init_partition("zb_storage");

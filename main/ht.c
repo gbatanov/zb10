@@ -11,7 +11,6 @@
 static const char *TAG = "GSB_ZB_10";
 #endif
 
-
 // Настройки I2C для ESP32-H2
 #define I2C_MASTER_SCL_IO 4
 #define I2C_MASTER_SDA_IO 3
@@ -98,26 +97,29 @@ static esp_err_t sht21_read(float *temperature, float *humidity)
 
 void temp_humidity_task(void *pvParameters)
 {
-   
-    if (sht21_init() != ESP_OK)
+
+    if (sht21_init() == ESP_OK)
+    {
+        ESP_LOGI(TAG, "Датчик SHT21 успешно инициализирован");
+
+        while (1)
+        {
+            if (sht21_read(&room_temp, &room_hum) == ESP_OK)
+            {
+                ESP_LOGI(TAG, "Температура: %.2f °C | Влажность: %.2f %%", room_temp, room_hum);
+            }
+            else
+            {
+                ESP_LOGW(TAG, "Ошибка чтения данных с датчика");
+            }
+            vTaskDelay(pdMS_TO_TICKS(2000));
+        }
+    }
+    else
     {
         ESP_LOGE(TAG, "Ошибка инициализации SHT21. Проверьте подключение и резисторы!");
-        return;
     }
-    ESP_LOGI(TAG, "Датчик SHT21 успешно инициализирован");
-
-    while (1)
-    {
-        if (sht21_read(&room_temp, &room_hum) == ESP_OK)
-        {
-            ESP_LOGI(TAG, "Температура: %.2f °C | Влажность: %.2f %%", room_temp, room_hum);
-        }
-        else
-        {
-            ESP_LOGW(TAG, "Ошибка чтения данных с датчика");
-        }
-        vTaskDelay(pdMS_TO_TICKS(2000));
-    }
+    vTaskDelete(NULL);
 }
 /*
 void app_main(void) {
