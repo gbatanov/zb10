@@ -1,4 +1,4 @@
-// 2024-2026 GSB zb10 v10.0.1
+// 2024-2026 GSB zb10 v10.0.2
 //
 
 #include "settings.h"
@@ -30,94 +30,61 @@
 #endif
 
 #ifndef USE_ZIGBEE
-static const char *TAG = "GSB_ZB_7";
+static const char *TAG = "GSB_ZB_10";
 #endif
 
-bool light_state = 0;   // светодиод на плате
 bool connected = false; // подключен ли Zigbee
 
 bool motion_state = false;     //  датчик движения
 bool motion_state_act = false; //  датчик движения
-
-// актуальность состояния
-// bool all_actual = false;
-
-/// uint16_t PresentValue = 0; // итоговое значение для отправки аттрибута в координатор
+bool light_state = false;      //  датчик освещения
+bool light_state_act = false;  //  датчик освещения
 
 #if defined USE_TEMP_CHIP
-int16_t temperature = -100;
-float temp = 0;
-bool temp_change = false;
+int16_t chip_temperature = -100;
+float chip_temp = 0;
+bool chip_temp_change = false;
+#endif
+
+#ifdef USE_HT
+extern float room_temp;
+extern float room_hum;
 #endif
 
 uint8_t down = 0;
 uint8_t up = 1;
-uint8_t single = 2;
+// uint8_t single = 2;
+#ifdef USE_HT
+uint8_t down_HT = 0;
+uint8_t up_HT = 1;
 
-// Управление реле
-// Управляется с координатора
-void relay_outer_control(uint8_t value)
-{
-    gpio_set_level(RELAY_PIN_NUM, (uint32_t)value); //  Выводим его на GPIO12
-    motion_state = (bool)value;
-    motion_state_act = true;
-       if (value == 0)
-    {
-        light_driver_set_green(45);
-        light_driver_set_red(0);
-    }
-    else
-    {
-        light_driver_set_green(0);
-        light_driver_set_red(45);
-    }
-    light_driver_set_power(1);
-}
-
-// Управление реле
-// Включается контроллером по датчику движения
-void relay_control(uint8_t value)
-{
-    gpio_set_level(RELAY_PIN_NUM, (uint32_t)value); //  Выводим его на GPIO12
-    motion_state = (bool)value;
-    motion_state_act = true;
-#ifdef USE_ZIGBEE
-    send_onoff_cmd(ZB1_ENDPOINT_1, (uint8_t)motion_state);
-    set_attribute();
-#else
-    ESP_LOGI(TAG, "Реле  %s", motion_state ? "включено" : "выключено");
 #endif
-    if (value == 0)
-    {
-        light_driver_set_green(45);
-        light_driver_set_red(0);
-    }
-    else
-    {
-        light_driver_set_green(0);
-        light_driver_set_red(45);
-    }
-    light_driver_set_power(1);
-}
 
 // Обработчик датчика движения (имитация кнопки с длительным нажатием)
 void button_click(void *arg, void *usr_data)
 {
     uint8_t cmd = *(uint8_t *)usr_data;
 #ifndef USE_ZIGBEE
-    ESP_LOGI(TAG, "Button click %d", cmd);
+    ESP_LOGI(TAG, "Motion state %d", cmd);
 #endif
-    if (cmd < 2)
-        relay_control(cmd % 2);
 }
 
-// Регистрация кнопок
-void register_buttons()
+// Обработчик датчика освещения (имитация кнопки с длительным нажатием)
+void cb_light_state(void *arg, void *usr_data)
+{
+    uint8_t cmd = *(uint8_t *)usr_data;
+#ifndef USE_ZIGBEE
+    ESP_LOGI(TAG, "Light state %d", cmd);
+#endif
+}
+
+// Регистрация кнопок (датчик движения)
+void register_buttons_motion()
 {
     // create gpio button
     button_config_t btn_cfg = {
-        .long_press_time = CONFIG_BUTTON_LONG_PRESS_TIME_MS,  // 1500ms
-        .short_press_time = CONFIG_BUTTON_SHORT_PRESS_TIME_MS // 180ms
+        .long_press_time = CONFIG_BUTTON_LONG_PRESS_TIME_MS, // 1500ms
+                                                             //        .short_press_time = CONFIG_BUTTON_SHORT_PRESS_TIME_MS // 180ms
     };
 
     const button_gpio_config_t gpio_cfg = {
@@ -136,21 +103,48 @@ void register_buttons()
         return;
     }
 
-    iot_button_register_cb(btn_handle, BUTTON_SINGLE_CLICK, NULL, button_click, (void *)&single);
+    //   iot_button_register_cb(btn_handle, BUTTON_SINGLE_CLICK, NULL, button_click, (void *)&single);
     iot_button_register_cb(btn_handle, BUTTON_LONG_PRESS_START, NULL, button_click, (void *)&down);
     iot_button_register_cb(btn_handle, BUTTON_LONG_PRESS_UP, NULL, button_click, (void *)&up);
+}
+// Регистрация кнопок (датчик освещения)
+void register_buttons_light()
+{
+    // create gpio button
+    button_config_t btn_cfg = {
+        .long_press_time = CONFIG_BUTTON_LONG_PRESS_TIME_MS, // 1500ms
+                                                             //        .short_press_time = CONFIG_BUTTON_SHORT_PRESS_TIME_MS // 180ms
+    };
+
+    const button_gpio_config_t gpio_cfg = {
+        .gpio_num = LIGHT_PIN_NUM, // Номер пина на датчик движения
+        .active_level = 0,         // 0 = активное состояние - нулевой уровень
+    };
+
+    button_handle_t btn_handle = NULL;
+    esp_err_t ret = iot_button_new_gpio_device(&btn_cfg, &gpio_cfg, &btn_handle);
+
+    if (ret != ESP_OK || btn_handle == NULL)
+    {
+#ifndef USE_ZIGBEE
+        ESP_LOGE(TAG, "Ошибка создания GPIO кнопки!");
+#endif
+        return;
+    }
+
+    //   iot_button_register_cb(btn_handle, BUTTON_SINGLE_CLICK, NULL, button_click, (void *)&single);
+    iot_button_register_cb(btn_handle, BUTTON_LONG_PRESS_START, NULL, cb_light_state, (void *)&down_HT);
+    iot_button_register_cb(btn_handle, BUTTON_LONG_PRESS_UP, NULL, cb_light_state, (void *)&up_HT);
 }
 
 void app_main(void)
 {
     light_driver_init(LIGHT_DEFAULT_ON);
-    register_buttons();
+    register_buttons_motion();
+    register_buttons_light();
 
     esp_rom_gpio_pad_select_gpio(MOTION_PIN_NUM);        // GPIO1 - на Motion sensor
     gpio_set_direction(MOTION_PIN_NUM, GPIO_MODE_INPUT); // Motion pin - input
-
-    rom_gpio_pad_select_gpio(RELAY_PIN_NUM);
-    gpio_set_direction(RELAY_PIN_NUM, GPIO_MODE_OUTPUT); // GPIO12 - на Реле
 
 #ifdef USE_ZIGBEE
     nvs_flash_init_partition("zb_storage");
@@ -163,18 +157,18 @@ void app_main(void)
     ESP_ERROR_CHECK(ret);
 
     xTaskCreate(ezb_task, "Zigbee_main", 4096, NULL, 5, NULL);
- 
+
 #endif
     // xTaskCreate(TaskFunction, NameFunction, StackDepth, void* Parameters, Priority, TaskHandle)
 
 #ifdef USE_TEMP_CHIP
     xTaskCreate(temp_chip_task, "temp_chip_task", 4096, NULL, 3, NULL);
 #endif
+#ifdef USE_HT
+    xTaskCreate(temp_humidity_task, "temp_himidity_task", 4096, NULL, 3, NULL);
+#endif
     light_driver_set_green(45);
     light_driver_set_red(10);
     light_driver_set_blue(20);
     light_driver_set_power(1);
-
-    // При перезапуске выключаем реле
-    relay_control(0);
 }

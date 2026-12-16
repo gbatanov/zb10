@@ -12,12 +12,12 @@
 #include "iot_button.h"
 #include "driver/gpio.h"               // для использования пинов на ввод/вывод
 #include "driver/temperature_sensor.h" // встроенный сенсор температуры чипа
-#include "zb7.h"
+#include "zb10.h"
 #include "temp_chip.h"
 
-static const char *TAG = "GSB_ZB_7";
+static const char *TAG = "GSB_ZB_10";
 
-extern int16_t temperature;
+extern int16_t chip_temperature;
 extern bool connected;
 
 void temp_chip_task(void *pvParameters)
@@ -34,7 +34,7 @@ void temp_chip_task(void *pvParameters)
     {
         temperature_sensor_get_celsius(temp_sensor, &tsens_value);
         int16_t tempInt16 = (int16_t)(tsens_value * 100);
-        temperature = tempInt16;
+        chip_temperature = tempInt16;
         ESP_LOGI(TAG, "Temperature value %.02f ℃", tsens_value);
 
         vTaskDelay(30000 / portTICK_PERIOD_MS); // меряем раз в 30 секунд

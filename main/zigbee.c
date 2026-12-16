@@ -14,20 +14,21 @@
 #include "esp_timer.h"
 #include "esp_zigbee.h"
 
-#include "zb7.h"
+#include "zb10.h"
 
-static const char *TAG = "GSB_ZB_7";
+static const char *TAG = "GSB_ZB_10";
 
 static char manufacturer[16], model[16], firmware_version[16];
 extern bool connected;
 
 extern bool light_state;
+extern bool light_state_act;
 extern bool all_actual;
 extern bool motion_state;     //
 extern bool motion_state_act; //
 // extern uint16_t PresentValue;
 #if defined USE_TEMP_CHIP
-extern int16_t temperature;
+extern int16_t chip_temperature;
 #endif
 
 typedef struct device_params_s
@@ -136,18 +137,18 @@ void set_attribute()
                                false);
 
         ezb_zcl_report_attr_cmd_t report_attr_cmd = {0};
-        // 1. Адресация и кластер (перенесено в cmd_ctrl)
+        //  Адресация и кластер (перенесено в cmd_ctrl)
         report_attr_cmd.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_SHORT;
         report_attr_cmd.cmd_ctrl.dst_addr.u.short_addr = 0x0000;
         report_attr_cmd.cmd_ctrl.dst_ep = 1;
         report_attr_cmd.cmd_ctrl.src_ep = ZB1_ENDPOINT_1;
         report_attr_cmd.cmd_ctrl.cluster_id = EZB_ZCL_CLUSTER_ID_ON_OFF;
 
-        // 2. Направление передачи (перенесено в cmd_ctrl.fc)
+        //  Направление передачи (перенесено в cmd_ctrl.fc)
         report_attr_cmd.cmd_ctrl.fc.direction = EZB_ZCL_CMD_DIRECTION_TO_CLI;
         report_attr_cmd.cmd_ctrl.manuf_code = EZB_ZCL_STD_MANUF_CODE;
 
-        // 3. ID атрибута (перенесено в payload)
+        //  ID атрибута (перенесено в payload)
         report_attr_cmd.payload.attr_id = EZB_ZCL_ATTR_ON_OFF_ON_OFF_ID;
 
         esp_err_t err = ezb_zcl_report_attr_cmd_req(&report_attr_cmd);
@@ -190,12 +191,7 @@ void set_zcl_string(char *buffer, char *value)
     buffer[0] = (char)strlen(value);
     memcpy(buffer + 1, value, buffer[0]);
 }
-/*
-static void bdb_start_top_level_commissioning_cb(uint8_t mode_mask)
-{
-    ESP_ERROR_CHECK(ezb_bdb_start_top_level_commissioning(mode_mask));
-}
-*/
+
 //  Колбэк, который выполнится внутри потока Zigbee
 static void bdb_start_commissioning_cb(void *ctx)
 {
@@ -236,7 +232,7 @@ bool gsb_ezb_app_signal_handler(const ezb_app_signal_t *app_signal)
 
     switch (signal_type)
     {
-        // 1. Обязательно обрабатываем этот первый сигнал, чтобы толкнуть стек дальше!
+        //  Обязательно обрабатываем этот первый сигнал, чтобы толкнуть стек дальше!
     case EZB_ZDO_SIGNAL_SKIP_STARTUP:
     {
         ESP_LOGI(TAG, "Инициализация Zigbee стека завершена, запускаем BDB...");
@@ -267,7 +263,7 @@ bool gsb_ezb_app_signal_handler(const ezb_app_signal_t *app_signal)
 
     case EZB_BDB_SIGNAL_DEVICE_REBOOT:
 
-        // 3. Проверяем на успех с использованием нового макроса EZB_BDB_STATUS_SUCCESS
+        //   Проверяем на успех с использованием нового макроса EZB_BDB_STATUS_SUCCESS
         if (*status == EZB_BDB_STATUS_SUCCESS)
         {
             ESP_LOGI(TAG, "Устройство успешно запустилось! Factory-new: %s",
@@ -380,10 +376,10 @@ void ezb_task(void *pvParameters)
 
     ezb_app_signal_add_handler(gsb_ezb_app_signal_handler);
 
-    // 2. Создаем главный дескриптор устройства (Application Framework device descriptor)
+    //  Создаем главный дескриптор устройства (Application Framework device descriptor)
     ezb_af_device_desc_t dev_desc = ezb_af_create_device_desc();
 
-    // 3. Создаем дескриптор эндпоинта
+    //  Создаем дескриптор эндпоинта
     ezb_af_ep_config_t ep_config = {
         .ep_id = ZB1_ENDPOINT_1,
         .app_profile_id = EZB_AF_HA_PROFILE_ID,
@@ -391,7 +387,7 @@ void ezb_task(void *pvParameters)
         .app_device_version = 7};
     ezb_af_ep_desc_t ep_desc = ezb_af_create_endpoint_desc(&ep_config);
 
-    // 4. ОБЪЯВЛЕНИЕ КЛАСТЕРОВ
+    //  ОБЪЯВЛЕНИЕ КЛАСТЕРОВ
 
     // Basic cluster
     // Задаем базовые параметры питания сразу через дефолтную структуру конфигурации
@@ -432,7 +428,7 @@ void ezb_task(void *pvParameters)
     };
     ezb_zcl_cluster_desc_t onoff_desc = ezb_zcl_on_off_create_cluster_desc(&onoff_cfg, EZB_ZCL_CLUSTER_SERVER);
 
-    // 5. СВЯЗЫВАНИЕ: Добавляем созданные кластеры в дескриптор эндпоинта
+    //  СВЯЗЫВАНИЕ: Добавляем созданные кластеры в дескриптор эндпоинта
     ezb_af_endpoint_add_cluster_desc(ep_desc, basic_desc);
     ezb_af_endpoint_add_cluster_desc(ep_desc, identify_desc);
     ezb_af_endpoint_add_cluster_desc(ep_desc, onoff_desc);
@@ -440,21 +436,21 @@ void ezb_task(void *pvParameters)
     ezb_af_endpoint_add_cluster_desc(ep_desc, temp_desc);
 #endif
 
-    // 6. Добавляем эндпоинт в общий дескриптор устройства
+    //  Добавляем эндпоинт в общий дескриптор устройства
     ezb_af_device_add_endpoint_desc(dev_desc, ep_desc);
 
-    // 7. РЕГИСТРАЦИЯ УСТРОЙСТВА В СТЕКЕ (вместо старой ezb_device_register)
+    //  РЕГИСТРАЦИЯ УСТРОЙСТВА В СТЕКЕ (вместо старой ezb_device_register)
     ESP_ERROR_CHECK(ezb_af_device_desc_register(dev_desc));
 
-    // 8. Регистрация callback-обработчика входящих ZCL-команд
+    //  Регистрация callback-обработчика входящих ZCL-команд
     ezb_zcl_core_action_handler_register(zb_action_handler);
 
-    // 9. Настройка частотных каналов (используются новые имена bdb функций)
+    //  Настройка частотных каналов (используются новые имена bdb функций)
     // Заменяем ненайденный макрос на прямое битовое выражение для всех каналов (11-26)
     // 0x07FFF800 — это битовая маска, открывающая каналы с 11 по 26 включительно
     ezb_bdb_set_primary_channel_set(0x07FFF800);
 
-    // 10. Запуск стека Zigbee
+    //  Запуск стека Zigbee
     ESP_ERROR_CHECK(esp_zigbee_start(false));
 
     // Главный цикл итераций стека v2.0

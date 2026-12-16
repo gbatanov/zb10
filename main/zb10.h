@@ -3,7 +3,7 @@
 
 #include "esp_zigbee.h"
 #include "nvs_flash.h"
-
+#include "driver/i2c_master.h"
 #include "light_driver.h"
 
 // Zigbee configuration
@@ -16,7 +16,7 @@
 #define FIRMWARE_VERSION "v10.0.1"
 
 #define MOTION_PIN_NUM GPIO_NUM_1
-#define RELAY_PIN_NUM GPIO_NUM_12
+#define LIGHT_PIN_NUM GPIO_NUM_2
 
 
 #ifdef __cplusplus
@@ -26,13 +26,13 @@ extern "C"
     void set_attribute();
     void register_buttons();
     void button_click(void *arg, void *usr_data);
-    void relay_control(uint8_t val);
-    void relay_outer_control(uint8_t value);
     bool gsb_ezb_app_signal_handler(const ezb_app_signal_t *signal_struct);
     void ezb_task(void *pvParameters);
-    void update_attribute(void *attr);
+//    void update_attribute(void *attr);
     void send_onoff_cmd(uint8_t endpoint, uint8_t state);
     void zb_action_handler(ezb_zcl_core_action_callback_id_t callback_id, void *message);
+    esp_err_t sht21_init(void);
+    void temp_humidity_task(void *pvParameters);
 
 #ifdef __cplusplus
 }
