@@ -7,9 +7,9 @@
 #include "esp_log.h"
 #include "zb10.h"
 
-#ifndef USE_ZIGBEE
+//#ifndef USE_ZIGBEE
 static const char *TAG = "GSB_ZB_10";
-#endif
+//#endif
 
 // Настройки I2C для ESP32-H2
 #define I2C_MASTER_SCL_IO 4
@@ -26,6 +26,8 @@ static const char *TAG = "GSB_ZB_10";
 i2c_master_dev_handle_t hdc1080_handle = NULL;
 
 float room_temp = 0.0f, room_hum = 0.0f;
+int16_t room_temperature = -100;
+uint16_t room_humidity = 0;
 
 // Инициализация шины и устройства
 esp_err_t HDC1080_init(void)
@@ -75,7 +77,7 @@ esp_err_t HDC1080_init(void)
 }
 
 // Чтение температуры и влажности
-static esp_err_t HDC1080_read(float *temperature, float *humidity)
+static esp_err_t HDC1080_read(int16_t *room_t, uint16_t *room_h)
 {
     uint8_t reg = HDC1080_REG_TEMP;
     uint8_t data[4] = {0};
@@ -97,8 +99,10 @@ static esp_err_t HDC1080_read(float *temperature, float *humidity)
     uint16_t raw_t = ((uint16_t)data[0] << 8) | data[1];
     uint16_t raw_rh = ((uint16_t)data[2] << 8) | data[3];
 
-    *temperature = ((float)raw_t / 65536.0f) * 165.0f - 40.0f;
-    *humidity = ((float)raw_rh / 65536.0f) * 100.0f;
+    float temperature = ((float)raw_t / 65536.0f) * 165.0f - 40.0f;
+    float humidity = ((float)raw_rh / 65536.0f) * 100.0f;
+    *room_t = (int16_t)temperature*100;
+    *room_h = (uint16_t)humidity*100;
 
     return ESP_OK;
 }
@@ -108,17 +112,17 @@ void temp_humidity_task(void *pvParameters)
 
     if (HDC1080_init() == ESP_OK)
     {
-        ESP_LOGI(TAG, "Датчик HDC1080 успешно инициализирован");
+//        ESP_LOGI(TAG, "Датчик HDC1080 успешно инициализирован");
 
         while (1)
         {
-            if (HDC1080_read(&room_temp, &room_hum) == ESP_OK)
+            if (HDC1080_read(&room_temperature, &room_humidity) == ESP_OK)
             {
-                ESP_LOGI(TAG, "Температура: %.2f °C | Влажность: %.2f %%", room_temp, room_hum);
+ //               ESP_LOGI(TAG, "Температура: %.2f °C | Влажность: %.2f %%", room_temp, room_hum);
             }
             else
             {
-                ESP_LOGW(TAG, "Ошибка чтения данных с датчика");
+ //               ESP_LOGW(TAG, "Ошибка чтения данных с датчика");
             }
             vTaskDelay(pdMS_TO_TICKS(30000));
         }

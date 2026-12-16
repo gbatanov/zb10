@@ -13,6 +13,7 @@
 #include "ezbee/zha.h"
 #include "esp_timer.h"
 #include "esp_zigbee.h"
+#include "ezbee/zcl/cluster/rel_humidity_measurement_desc.h"
 
 #include "zb10.h"
 
@@ -22,14 +23,16 @@ static char manufacturer[16], model[16], firmware_version[16];
 extern bool connected;
 
 extern bool light_state;
-extern bool light_state_act;
+// extern bool light_state_act;
 extern bool all_actual;
-extern bool motion_state;     //
-extern bool motion_state_act; //
-// extern uint16_t PresentValue;
+extern bool motion_state; //
+// extern bool motion_state_act; //
+//  extern uint16_t PresentValue;
 #if defined USE_TEMP_CHIP
 extern int16_t chip_temperature;
 #endif
+extern int16_t room_temperature;
+extern uint16_t room_humidity;
 
 typedef struct device_params_s
 {
@@ -76,7 +79,8 @@ static void report_temperature()
 }
     */
 #endif
-// отправка команды при срабатывании датчика движения
+
+// отправка команды при срабатывании датчика движения или освещения
 void send_onoff_cmd(uint8_t endpoint, uint8_t state)
 {
 
@@ -95,18 +99,19 @@ void send_onoff_cmd(uint8_t endpoint, uint8_t state)
     // Вместо одной функции с параметром state, вызываем нужную команду в зависимости от state:
     if (state == EZB_ZCL_CMD_ON_OFF_ON_ID)
     {
-        ezb_zcl_on_off_on_cmd_req(&cmd); // Отправить ON [48.1.3]
+        ezb_zcl_on_off_on_cmd_req(&cmd); // Отправить ON
     }
     else if (state == EZB_ZCL_CMD_ON_OFF_OFF_ID)
     {
-        ezb_zcl_on_off_off_cmd_req(&cmd); // Отправить OFF [48.1.3]
+        ezb_zcl_on_off_off_cmd_req(&cmd); // Отправить OFF
     }
     else
     {
-        ezb_zcl_on_off_toggle_cmd_req(&cmd); // Отправить TOGGLE [48.1.3]
+        //        ezb_zcl_on_off_toggle_cmd_req(&cmd); // Отправить TOGGLE
     }
     esp_zigbee_lock_release();
 }
+
 /*
 // Task for update attribute value
 // Автоматически буду отправлять редко, чисто для информации
@@ -127,8 +132,9 @@ void set_attribute()
 #ifdef USE_ZIGBEE
     if (connected)
     {
+        // ONOFF motion
         esp_zigbee_lock_acquire(portMAX_DELAY);
-        ezb_zcl_set_attr_value(ZB1_ENDPOINT_1,
+        ezb_zcl_set_attr_value(ZB10_ENDPOINT_1,
                                EZB_ZCL_CLUSTER_ID_ON_OFF,
                                EZB_ZCL_CLUSTER_SERVER,
                                EZB_ZCL_ATTR_ON_OFF_ON_OFF_ID,
@@ -141,7 +147,7 @@ void set_attribute()
         report_attr_cmd.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_SHORT;
         report_attr_cmd.cmd_ctrl.dst_addr.u.short_addr = 0x0000;
         report_attr_cmd.cmd_ctrl.dst_ep = 1;
-        report_attr_cmd.cmd_ctrl.src_ep = ZB1_ENDPOINT_1;
+        report_attr_cmd.cmd_ctrl.src_ep = ZB10_ENDPOINT_1;
         report_attr_cmd.cmd_ctrl.cluster_id = EZB_ZCL_CLUSTER_ID_ON_OFF;
 
         //  Направление передачи (перенесено в cmd_ctrl.fc)
@@ -157,13 +163,44 @@ void set_attribute()
         if (err != ESP_OK)
             ESP_LOGW(TAG, "Reporting error");
 
+        // ONOFF light
         esp_zigbee_lock_acquire(portMAX_DELAY);
-        ezb_zcl_set_attr_value(ZB1_ENDPOINT_1,
+        ezb_zcl_set_attr_value(ZB10_ENDPOINT_3,
+                               EZB_ZCL_CLUSTER_ID_ON_OFF,
+                               EZB_ZCL_CLUSTER_SERVER,
+                               EZB_ZCL_ATTR_ON_OFF_ON_OFF_ID,
+                               EZB_ZCL_STD_MANUF_CODE,
+                               &light_state,
+                               false);
+
+        //  Адресация и кластер (перенесено в cmd_ctrl)
+        report_attr_cmd.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_SHORT;
+        report_attr_cmd.cmd_ctrl.dst_addr.u.short_addr = 0x0000;
+        report_attr_cmd.cmd_ctrl.dst_ep = 1;
+        report_attr_cmd.cmd_ctrl.src_ep = ZB10_ENDPOINT_3;
+        report_attr_cmd.cmd_ctrl.cluster_id = EZB_ZCL_CLUSTER_ID_ON_OFF;
+
+        //  Направление передачи (перенесено в cmd_ctrl.fc)
+        report_attr_cmd.cmd_ctrl.fc.direction = EZB_ZCL_CMD_DIRECTION_TO_CLI;
+        report_attr_cmd.cmd_ctrl.manuf_code = EZB_ZCL_STD_MANUF_CODE;
+
+        //  ID атрибута (перенесено в payload)
+        report_attr_cmd.payload.attr_id = EZB_ZCL_ATTR_ON_OFF_ON_OFF_ID;
+
+        err = ezb_zcl_report_attr_cmd_req(&report_attr_cmd);
+        esp_zigbee_lock_release();
+
+        if (err != ESP_OK)
+            ESP_LOGW(TAG, "Reporting error");
+
+        // TEMPERATURE chip
+        esp_zigbee_lock_acquire(portMAX_DELAY);
+        ezb_zcl_set_attr_value(ZB10_ENDPOINT_1,
                                EZB_ZCL_CLUSTER_ID_TEMPERATURE_MEASUREMENT,
                                EZB_ZCL_CLUSTER_SERVER,
                                EZB_ZCL_ATTR_TEMPERATURE_MEASUREMENT_MEASURED_VALUE_ID,
                                EZB_ZCL_STD_MANUF_CODE,
-                               &temperature,
+                               &chip_temperature,
                                false);
 
         memset(&report_attr_cmd, 0, sizeof(report_attr_cmd));
@@ -171,13 +208,67 @@ void set_attribute()
         report_attr_cmd.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_SHORT;
         report_attr_cmd.cmd_ctrl.dst_addr.u.short_addr = 0x0000;
         report_attr_cmd.cmd_ctrl.dst_ep = 1;
-        report_attr_cmd.cmd_ctrl.src_ep = ZB1_ENDPOINT_1;
+        report_attr_cmd.cmd_ctrl.src_ep = ZB10_ENDPOINT_1;
         report_attr_cmd.cmd_ctrl.cluster_id = EZB_ZCL_CLUSTER_ID_TEMPERATURE_MEASUREMENT;
 
         report_attr_cmd.cmd_ctrl.fc.direction = EZB_ZCL_CMD_DIRECTION_TO_CLI;
         report_attr_cmd.cmd_ctrl.manuf_code = EZB_ZCL_STD_MANUF_CODE;
 
         report_attr_cmd.payload.attr_id = EZB_ZCL_ATTR_TEMPERATURE_MEASUREMENT_MEASURED_VALUE_ID;
+        err = ezb_zcl_report_attr_cmd_req(&report_attr_cmd);
+        esp_zigbee_lock_release();
+        if (err != ESP_OK)
+            ESP_LOGW(TAG, "Reporting error");
+
+    // TEMPERATURE room
+        esp_zigbee_lock_acquire(portMAX_DELAY);
+        ezb_zcl_set_attr_value(ZB10_ENDPOINT_2,
+                               EZB_ZCL_CLUSTER_ID_TEMPERATURE_MEASUREMENT,
+                               EZB_ZCL_CLUSTER_SERVER,
+                               EZB_ZCL_ATTR_TEMPERATURE_MEASUREMENT_MEASURED_VALUE_ID,
+                               EZB_ZCL_STD_MANUF_CODE,
+                               &room_temperature,
+                               false);
+
+        memset(&report_attr_cmd, 0, sizeof(report_attr_cmd));
+
+        report_attr_cmd.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_SHORT;
+        report_attr_cmd.cmd_ctrl.dst_addr.u.short_addr = 0x0000;
+        report_attr_cmd.cmd_ctrl.dst_ep = 1;
+        report_attr_cmd.cmd_ctrl.src_ep = ZB10_ENDPOINT_2;
+        report_attr_cmd.cmd_ctrl.cluster_id = EZB_ZCL_CLUSTER_ID_TEMPERATURE_MEASUREMENT;
+
+        report_attr_cmd.cmd_ctrl.fc.direction = EZB_ZCL_CMD_DIRECTION_TO_CLI;
+        report_attr_cmd.cmd_ctrl.manuf_code = EZB_ZCL_STD_MANUF_CODE;
+
+        report_attr_cmd.payload.attr_id = EZB_ZCL_ATTR_TEMPERATURE_MEASUREMENT_MEASURED_VALUE_ID;
+        err = ezb_zcl_report_attr_cmd_req(&report_attr_cmd);
+        esp_zigbee_lock_release();
+        if (err != ESP_OK)
+            ESP_LOGW(TAG, "Reporting error");
+
+        // HUMIDITY
+        esp_zigbee_lock_acquire(portMAX_DELAY);
+        ezb_zcl_set_attr_value(ZB10_ENDPOINT_2,
+                               EZB_ZCL_CLUSTER_ID_REL_HUMIDITY_MEASUREMENT,
+                               EZB_ZCL_CLUSTER_SERVER,
+                               0,
+                               EZB_ZCL_STD_MANUF_CODE,
+                               &room_humidity,
+                               false);
+
+        memset(&report_attr_cmd, 0, sizeof(report_attr_cmd));
+
+        report_attr_cmd.cmd_ctrl.dst_addr.addr_mode = EZB_ADDR_MODE_SHORT;
+        report_attr_cmd.cmd_ctrl.dst_addr.u.short_addr = 0x0000;
+        report_attr_cmd.cmd_ctrl.dst_ep = 1;
+        report_attr_cmd.cmd_ctrl.src_ep = ZB10_ENDPOINT_2;
+        report_attr_cmd.cmd_ctrl.cluster_id = EZB_ZCL_CLUSTER_ID_REL_HUMIDITY_MEASUREMENT;
+
+        report_attr_cmd.cmd_ctrl.fc.direction = EZB_ZCL_CMD_DIRECTION_TO_CLI;
+        report_attr_cmd.cmd_ctrl.manuf_code = EZB_ZCL_STD_MANUF_CODE;
+
+        report_attr_cmd.payload.attr_id = 0;
         err = ezb_zcl_report_attr_cmd_req(&report_attr_cmd);
         esp_zigbee_lock_release();
         if (err != ESP_OK)
@@ -329,7 +420,7 @@ esp_err_t zb_set_attribute_handler(const ezb_zcl_set_attr_value_message_t *messa
                  attr_msg->in.attribute.id,
                  attr_msg->in.attribute.data.size);
     }
-    if (attr_msg->info.dst_ep == ZB1_ENDPOINT_1)
+    if (attr_msg->info.dst_ep == ZB10_ENDPOINT_1)
     {
     }
 
@@ -349,14 +440,12 @@ void zb_action_handler(ezb_zcl_core_action_callback_id_t callback_id, void *mess
         if (attr_msg && attr_msg->info.cluster_id == EZB_ZCL_CLUSTER_ID_ON_OFF)
         {
             uint8_t current_state = *(uint8_t *)attr_msg->in.attribute.data.value;
-            ESP_LOGI(TAG, "Координатор изменил состояние On/Off на: %d", current_state);
-            relay_outer_control(current_state);
+            //            ESP_LOGI(TAG, "Координатор изменил состояние On/Off на: %d", current_state);
         }
     }
 }
 
 // задача инициализации ZB
-
 void ezb_task(void *pvParameters)
 {
     // Используем стандартный макрос конфигурации для End Device
@@ -375,13 +464,13 @@ void ezb_task(void *pvParameters)
     ezb_nwk_set_fast_poll_interval(3000);
 
     ezb_app_signal_add_handler(gsb_ezb_app_signal_handler);
-
     //  Создаем главный дескриптор устройства (Application Framework device descriptor)
     ezb_af_device_desc_t dev_desc = ezb_af_create_device_desc();
 
+    // Endpoint1
     //  Создаем дескриптор эндпоинта
     ezb_af_ep_config_t ep_config = {
-        .ep_id = ZB1_ENDPOINT_1,
+        .ep_id = ZB10_ENDPOINT_1,
         .app_profile_id = EZB_AF_HA_PROFILE_ID,
         .app_device_id = EZB_ZHA_ON_OFF_SWITCH_DEVICE_ID,
         .app_device_version = 7};
@@ -438,6 +527,75 @@ void ezb_task(void *pvParameters)
 
     //  Добавляем эндпоинт в общий дескриптор устройства
     ezb_af_device_add_endpoint_desc(dev_desc, ep_desc);
+
+    // Endpoint2
+    //  Создаем дескриптор эндпоинта2
+    ezb_af_ep_config_t ep_config2 = {
+        .ep_id = ZB10_ENDPOINT_2,
+        .app_profile_id = EZB_AF_HA_PROFILE_ID,
+        .app_device_id = EZB_ZHA_TEMPERATURE_SENSOR_DEVICE_ID,
+        .app_device_version = 7};
+    ezb_af_ep_desc_t ep_desc2 = ezb_af_create_endpoint_desc(&ep_config2);
+
+    //  ОБЪЯВЛЕНИЕ КЛАСТЕРОВ
+#if defined USE_HT
+    // Temperature Measurement cluster
+    int16_t undefined_value2 = 0x8000;
+    int16_t value_min2 = 0x954d;
+    int16_t value_max2 = 0x7ffe;
+
+    ezb_zcl_temperature_measurement_cluster_server_config_t temp_cfg2 = {
+        .measured_value = undefined_value2,
+        .min_measured_value = value_min2,
+        .max_measured_value = value_max2,
+    };
+    ezb_zcl_cluster_desc_t temp_desc2 = ezb_zcl_temperature_measurement_create_cluster_desc(&temp_cfg2, EZB_ZCL_CLUSTER_SERVER);
+
+    // Relative Humidity Measurement cluster
+    uint16_t hum_undefined = 0xffff; // Неопределённое/некорректное значение по стандарту ZCL
+    uint16_t hum_min = 0x0000;       // 0.00 %
+    uint16_t hum_max = 0x2710;       // 100.00 % (10000 в сотых долях процента)
+
+    ezb_zcl_rel_humidity_measurement_cluster_server_config_t hum_cfg = {
+        .measured_value = hum_undefined,
+        .min_measured_value = hum_min,
+        .max_measured_value = hum_max,
+    };
+    ezb_zcl_cluster_desc_t hum_desc = ezb_zcl_rel_humidity_measurement_create_cluster_desc(&hum_cfg, EZB_ZCL_CLUSTER_SERVER);
+
+#endif
+
+    //  СВЯЗЫВАНИЕ: Добавляем созданные кластеры в дескриптор эндпоинта
+#if defined USE_HT
+    ezb_af_endpoint_add_cluster_desc(ep_desc2, temp_desc2);
+    ezb_af_endpoint_add_cluster_desc(ep_desc2, hum_desc);
+#endif
+
+    //  Добавляем эндпоинт в общий дескриптор устройства
+    ezb_af_device_add_endpoint_desc(dev_desc, ep_desc2);
+
+    // Endpoint 3
+    //  Создаем дескриптор эндпоинта3
+    ezb_af_ep_config_t ep_config3 = {
+        .ep_id = ZB10_ENDPOINT_3,
+        .app_profile_id = EZB_AF_HA_PROFILE_ID,
+        .app_device_id = EZB_ZHA_ON_OFF_SWITCH_DEVICE_ID,
+        .app_device_version = 7};
+    ezb_af_ep_desc_t ep_desc3 = ezb_af_create_endpoint_desc(&ep_config3);
+
+    //  ОБЪЯВЛЕНИЕ КЛАСТЕРОВ
+
+    // OnOff cluster (для датчика освещения)
+    ezb_zcl_on_off_cluster_server_config_t onoff_cfg3 = {
+        .on_off = light_state,
+    };
+    ezb_zcl_cluster_desc_t onoff_desc3 = ezb_zcl_on_off_create_cluster_desc(&onoff_cfg3, EZB_ZCL_CLUSTER_SERVER);
+
+    //  СВЯЗЫВАНИЕ: Добавляем созданные кластеры в дескриптор эндпоинта
+    ezb_af_endpoint_add_cluster_desc(ep_desc3, onoff_desc3);
+
+    //  Добавляем эндпоинт в общий дескриптор устройства
+    ezb_af_device_add_endpoint_desc(dev_desc, ep_desc3);
 
     //  РЕГИСТРАЦИЯ УСТРОЙСТВА В СТЕКЕ (вместо старой ezb_device_register)
     ESP_ERROR_CHECK(ezb_af_device_desc_register(dev_desc));

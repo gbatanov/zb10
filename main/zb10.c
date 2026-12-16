@@ -1,4 +1,4 @@
-// 2024-2026 GSB zb10 v10.0.4
+// 2024-2026 GSB zb10 v10.0.5
 //
 
 #include "settings.h"
@@ -29,16 +29,14 @@
 #error Define CONFIG_ZB_ZED in idf.py menuconfig to compile light (End Device) source code.
 #endif
 
-#ifndef USE_ZIGBEE
 static const char *TAG = "GSB_ZB_10";
-#endif
 
 bool connected = false; // подключен ли Zigbee
 
-bool motion_state = false;     //  датчик движения
-bool motion_state_act = false; //  датчик движения
-bool light_state = false;      //  датчик освещения
-bool light_state_act = false;  //  датчик освещения
+bool motion_state = false; //  датчик движения
+// bool motion_state_act = false; //  датчик движения
+bool light_state = false; //  датчик освещения
+// bool light_state_act = false;  //  датчик освещения
 
 #if defined USE_TEMP_CHIP
 int16_t chip_temperature = -100;
@@ -49,6 +47,9 @@ bool chip_temp_change = false;
 #ifdef USE_HT
 extern float room_temp;
 extern float room_hum;
+extern int16_t room_temperature;
+extern uint16_t room_humidity;
+
 #endif
 
 uint8_t down = 0;
@@ -63,19 +64,23 @@ uint8_t up_HT = 1;
 // Обработчик датчика движения (имитация кнопки с длительным нажатием)
 void button_click(void *arg, void *usr_data)
 {
-    uint8_t cmd = *(uint8_t *)usr_data;
+    uint8_t motion_state = *(uint8_t *)usr_data;
 #ifndef USE_ZIGBEE
-    ESP_LOGI(TAG, "Motion state %d", cmd);
+    ESP_LOGI(TAG, "Motion state %d", motion_state);
 #endif
+    send_onoff_cmd(ZB10_ENDPOINT_1, (uint8_t)motion_state);
+    set_attribute();
 }
 
 // Обработчик датчика освещения (имитация кнопки с длительным нажатием)
 void cb_light_state(void *arg, void *usr_data)
 {
-    uint8_t cmd = *(uint8_t *)usr_data;
+    uint8_t light_state = *(uint8_t *)usr_data;
 #ifndef USE_ZIGBEE
-    ESP_LOGI(TAG, "Light state %d", cmd);
+    ESP_LOGI(TAG, "Light state %d", light_state);
 #endif
+    send_onoff_cmd(ZB10_ENDPOINT_3, (uint8_t)light_state);
+    set_attribute();
 }
 
 // Регистрация кнопок (датчик движения)
