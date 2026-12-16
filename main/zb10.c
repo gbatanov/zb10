@@ -1,4 +1,4 @@
-// 2024-2026 GSB zb10 v10.0.5
+// 2024-2026 GSB zb10 v10.0.6
 //
 
 #include "settings.h"
@@ -64,7 +64,7 @@ uint8_t up_HT = 1;
 // Обработчик датчика движения (имитация кнопки с длительным нажатием)
 void button_click(void *arg, void *usr_data)
 {
-    uint8_t motion_state = *(uint8_t *)usr_data;
+    motion_state = !(bool)*(uint8_t *)usr_data;
 #ifndef USE_ZIGBEE
     ESP_LOGI(TAG, "Motion state %d", motion_state);
 #endif
@@ -75,7 +75,7 @@ void button_click(void *arg, void *usr_data)
 // Обработчик датчика освещения (имитация кнопки с длительным нажатием)
 void cb_light_state(void *arg, void *usr_data)
 {
-    uint8_t light_state = *(uint8_t *)usr_data;
+    light_state = !(bool)*(uint8_t *)usr_data;
 #ifndef USE_ZIGBEE
     ESP_LOGI(TAG, "Light state %d", light_state);
 #endif

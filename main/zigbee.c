@@ -23,11 +23,8 @@ static char manufacturer[16], model[16], firmware_version[16];
 extern bool connected;
 
 extern bool light_state;
-// extern bool light_state_act;
 extern bool all_actual;
 extern bool motion_state; //
-// extern bool motion_state_act; //
-//  extern uint16_t PresentValue;
 #if defined USE_TEMP_CHIP
 extern int16_t chip_temperature;
 #endif
@@ -220,7 +217,7 @@ void set_attribute()
         if (err != ESP_OK)
             ESP_LOGW(TAG, "Reporting error");
 
-    // TEMPERATURE room
+        // TEMPERATURE room
         esp_zigbee_lock_acquire(portMAX_DELAY);
         ezb_zcl_set_attr_value(ZB10_ENDPOINT_2,
                                EZB_ZCL_CLUSTER_ID_TEMPERATURE_MEASUREMENT,
@@ -440,7 +437,7 @@ void zb_action_handler(ezb_zcl_core_action_callback_id_t callback_id, void *mess
         if (attr_msg && attr_msg->info.cluster_id == EZB_ZCL_CLUSTER_ID_ON_OFF)
         {
             uint8_t current_state = *(uint8_t *)attr_msg->in.attribute.data.value;
-            //            ESP_LOGI(TAG, "Координатор изменил состояние On/Off на: %d", current_state);
+            ESP_LOGI(TAG, "Координатор изменил состояние On/Off на: %d", current_state);
         }
     }
 }
